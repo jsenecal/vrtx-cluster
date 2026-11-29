@@ -1,7 +1,7 @@
 ---
-# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/kyverno.io/clusterpolicy_v1.json
-apiVersion: kyverno.io/v1
-kind: ClusterPolicy
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/policies.kyverno.io/mutatingpolicy_v1.json
+apiVersion: policies.kyverno.io/v1
+kind: MutatingPolicy
 metadata:
   name: volsync-job-deadline
   annotations:
@@ -12,43 +12,26 @@ metadata:
       running indefinitely. Default is 1800 seconds (30 minutes).
       Plex jobs get 14400 seconds (4 hours) for large dataset backups.
 spec:
-  rules:
-    # Default rule for most volsync jobs (30 min timeout)
-    - name: add-deadline-default
-      match:
-        any:
-          - resources:
-              kinds:
-                - Job
-              selector:
-                matchLabels:
-                  app.kubernetes.io/created-by: volsync
-      exclude:
-        any:
-          - resources:
-              namespaces:
-                - media-services
-              selector:
-                matchLabels:
-                  volsync.backube/pvc: plex
-      mutate:
-        patchStrategicMerge:
-          spec:
-            activeDeadlineSeconds: 1800
-    # Plex-specific rule (4 hour timeout for large backups)
-    - name: add-deadline-plex
-      match:
-        any:
-          - resources:
-              kinds:
-                - Job
-              namespaces:
-                - media-services
-              selector:
-                matchLabels:
-                  app.kubernetes.io/created-by: volsync
-                  volsync.backube/pvc: plex
-      mutate:
-        patchStrategicMerge:
-          spec:
-            activeDeadlineSeconds: 14400
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["jobs"]
+    objectSelector:
+      matchLabels:
+        app.kubernetes.io/created-by: volsync
+  variables:
+    - name: isPlex
+      expression: >-
+        object.metadata.namespace == 'media-services' &&
+        object.metadata.?labels[?'volsync.backube/pvc'].orValue('') == 'plex'
+  mutations:
+    - patchType: ApplyConfiguration
+      applyConfiguration:
+        expression: >-
+          Object{
+            spec: Object.spec{
+              activeDeadlineSeconds: variables.isPlex ? 14400 : 1800
+            }
+          }
