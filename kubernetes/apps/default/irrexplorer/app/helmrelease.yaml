@@ -74,7 +74,7 @@ spec:
           schedule: 17 */6 * * *
           timeZone: America/Toronto
           activeDeadlineSeconds: 5400
-          backoffLimit: 1
+          backoffLimit: 3
           concurrencyPolicy: Forbid
           successfulJobsHistory: 1
           failedJobsHistory: 1
