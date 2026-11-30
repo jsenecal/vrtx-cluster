@@ -259,6 +259,17 @@
         '⚠️ **Re-vendor the full manifest before merging** — Renovate only bumps the image tag, so RBAC/CRDs drift and break the operator metrics auth:\n```sh\ncurl -sL https://github.com/kubevirt/containerized-data-importer/releases/download/{{{newVersion}}}/cdi-operator.yaml \\\n  -o kubernetes/apps/kubevirt/cdi/operator/cdi-operator.yaml\n```\nThe image tag is already `{{{newVersion}}}` in the fetched manifest, so no further edit is needed.',
       ],
     },
+    {
+      description: 'Kubernetes (kubelet): cap below 1.37 until the deployed Cilium release e2e-tests it (Cilium 1.20 covers 1.33-1.36). Never automerge: talenv must track the live cluster and is upgraded one minor at a time via task talos:upgrade-k8s.',
+      matchDatasources: [
+        'docker',
+      ],
+      matchPackageNames: [
+        'ghcr.io/siderolabs/kubelet',
+      ],
+      allowedVersions: '<1.37.0',
+      automerge: false,
+    },
   ],
   customManagers: [
     {
