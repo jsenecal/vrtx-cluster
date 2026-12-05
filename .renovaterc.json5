@@ -260,6 +260,19 @@
       ],
     },
     {
+      description: 'Kubernetes API versions: never automerge. Renovate bumps apiVersion to the newest upstream version, not what the live cluster serves (e.g. Flux notification v1 landed before the cluster ran Flux 2.10 and broke cluster-apps).',
+      matchDatasources: [
+        'kubernetes-api',
+      ],
+      automerge: false,
+      addLabels: [
+        'manual/api-version',
+      ],
+      prBodyNotes: [
+        '⚠️ **Check the cluster serves this apiVersion before merging** (`kubectl api-resources | grep <kind>`); the controller or CRDs may need upgrading first.',
+      ],
+    },
+    {
       description: 'Kubernetes (kubelet): cap below 1.37 until the deployed Cilium release e2e-tests it (Cilium 1.20 covers 1.33-1.36). Never automerge: talenv must track the live cluster and is upgraded one minor at a time via task talos:upgrade-k8s.',
       matchDatasources: [
         'docker',
