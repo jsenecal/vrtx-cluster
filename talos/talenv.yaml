@@ -4,6 +4,6 @@ talosVersion: v1.13.13
 # this, and a kubelet newer than kube-apiserver is unsupported. Bump one minor
 # at a time together with `task talos:upgrade-k8s`.
 # renovate: datasource=docker depName=ghcr.io/siderolabs/kubelet
-kubernetesVersion: v1.34.13
+kubernetesVersion: v1.35.11
 # renovate: datasource=github-releases depName=prometheus-operator/prometheus-operator
 prometheusOperatorVersion: v0.95.2
