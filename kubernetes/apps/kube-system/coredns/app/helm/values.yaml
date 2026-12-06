@@ -9,6 +9,21 @@ service:
   name: kube-dns
   clusterIP: "10.43.0.10"
 replicaCount: 2
+# Extra server blocks (e.g. split-horizon forwards) come from the optional
+# coredns-custom ConfigMap that Flux renders with cluster-secrets; at bootstrap
+# it does not exist yet and the import matches nothing.
+extraConfig:
+  import:
+    parameters: /etc/coredns/custom/*.server
+extraVolumes:
+  - name: custom
+    configMap:
+      name: coredns-custom
+      optional: true
+extraVolumeMounts:
+  - name: custom
+    mountPath: /etc/coredns/custom
+    readOnly: true
 servers:
   - zones:
       - zone: .

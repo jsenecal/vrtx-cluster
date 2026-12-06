@@ -1,0 +1,14 @@
+---
+# Forward the internal gateway zone to UniFi, where unifi-dns publishes
+# *.k8s records; the upstream (1.1.1.1) has no answer for them.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: coredns-custom
+data:
+  k8s.server: |
+    k8s.${SECRET_DOMAIN}:53 {
+        errors
+        cache 30
+        forward . 192.168.255.1
+    }
