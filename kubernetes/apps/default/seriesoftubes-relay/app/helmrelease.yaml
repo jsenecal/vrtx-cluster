@@ -34,7 +34,7 @@ spec:
           app:
             image:
               repository: ghcr.io/fjaeckel/seriesoftubes-relay
-              tag: 4.9.0@sha256:d6ede47d16c340e82125f2943c2b48e04bd8c4a515b2c792bdd02df69958d7bb
+              tag: 5.12.0@sha256:d31818efb28bd2a7fc2a58451c991667d41a382c6ebfda8d25383fa5c56d7168
             args: ["up"]
             env:
               # First start only (they found the server and are then signed into its record).
