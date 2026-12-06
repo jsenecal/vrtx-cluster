@@ -23,7 +23,7 @@ ENV USERNAME=${USERNAME}
 RUN sed -i 's/^#Color/Color/' /etc/pacman.conf \
  && pacman -Syu --noconfirm \
       openssh git base-devel sudo fish curl wget unzip jq yq less \
-      ripgrep fd bat eza htop rsync tmux nodejs npm github-cli \
+      ripgrep fd bat eza htop rsync tmux nodejs npm github-cli cmake \
       python python-pip ca-certificates tzdata inetutils ncurses \
       kubectl helm kustomize k9s kubectx stern sops age go-task \
       docker docker-compose docker-buildx \
