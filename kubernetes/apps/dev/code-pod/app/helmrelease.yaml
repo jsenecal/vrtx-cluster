@@ -26,7 +26,7 @@ spec:
           app:
             image:
               repository: ghcr.io/jsenecal/code-pod
-              tag: main@sha256:de2fba1644548dba1b1d230b86947112e980242d82a9b336b59ca0a3c015e4dd
+              tag: main@sha256:018c898d4125d2f9a9d525002950c77bf39c8dccfc330e0a57e4e23b26407127
             env:
               DOCKER_HOST: unix:///var/run/docker/docker.sock
               HOMEASSISTANT_URL: http://home-assistant.home-automation.svc.cluster.local:8123
