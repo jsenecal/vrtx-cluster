@@ -19,6 +19,12 @@
   schedule: [
     'after 8am and before 9pm every weekend',
   ],
+  // schedule only gates branch/PR creation; without this, automerge (and the
+  // Flux rollout it causes) can land at any hour, e.g. a 05:03 Zigbee2MQTT
+  // restart that tripped the patio screen door alarm.
+  automergeSchedule: [
+    'after 9am and before 9pm',
+  ],
   ignorePaths: [
     '**/*.sops.*',
   ],
