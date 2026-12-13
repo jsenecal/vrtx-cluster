@@ -67,27 +67,41 @@ spec:
               allowPrivilegeEscalation: false
               capabilities:
                 drop: ["ALL"]
-          # Claude subscription provider plugin, from Hermes' reviewed plugin
-          # catalog (which pins the commit). Installed once onto the data PVC;
-          # the default model is set at the same time. Upgrade with
-          # `hermes plugins update`.
-          hermes-plugins:
+          # Hermes setup on the data PVC:
+          # - Claude subscription provider plugin, from Hermes' reviewed plugin
+          #   catalog (which pins the commit), plus the default model. Done
+          #   once; upgrade with `hermes plugins update`.
+          # - Home Assistant MCP server (ha-mcp, same as code-pod), rewritten on
+          #   every start so the pinned version applies. The token comes from
+          #   the environment via $${HOMEASSISTANT_TOKEN} (escaped for Flux substitution).
+          # - Stable `uv`/`uvx` links for the image's versioned bundled uv.
+          hermes-setup:
             image:
               repository: docker.io/nousresearch/hermes-agent
               tag: v1.0.0@sha256:0e964bd756f03328d591d12e5457259fdc494f014defc800dfe36798f9d392a8
             env:
               HERMES_HOME: /opt/data
               HOME: /opt/data
+              # renovate: datasource=pypi depName=ha-mcp
+              HA_MCP_VERSION: 9.5.0
             command: ["/bin/sh", "-c"]
             args:
               - |
                 set -eu
                 hermes=/opt/hermes/.venv/bin/hermes
+                uv_dir=$(ls -d /opt/hermes/tools/uv-*-linux-x64 | tail -n 1)
+                ln -sfn "$uv_dir/uv" /tools/uv
+                ln -sfn "$uv_dir/uvx" /tools/uvx
                 if [ ! -d /opt/data/plugins/claude-subscription-directsdk-experimental ]; then
                   "$hermes" plugins install claude-subscription-directsdk --yes-deps --enable
                   "$hermes" config set model.provider claude-subscription-directsdk-experimental
                   "$hermes" config set model.default sonnet
                 fi
+                "$hermes" config set mcp_servers.home-assistant.command uvx
+                "$hermes" config set mcp_servers.home-assistant.args \
+                  "[\"--python\", \"3.14\", \"--from=ha-mcp==$HA_MCP_VERSION\", \"ha-mcp\"]"
+                "$hermes" config set mcp_servers.home-assistant.env \
+                  '{"HOMEASSISTANT_URL": "$${HOMEASSISTANT_URL}", "HOMEASSISTANT_TOKEN": "$${HOMEASSISTANT_TOKEN}"}'
             securityContext:
               runAsUser: 1000
               runAsGroup: 1000
@@ -109,6 +123,7 @@ spec:
               HERMES_UID: "1000"
               HERMES_GID: "1000"
               TERMINAL_ENV: local
+              HOMEASSISTANT_URL: http://home-assistant.home-automation.svc.cluster.local:8123
               # WhatsApp via the linked-device bridge (outbound only, no
               # ingress). Pairing, WHATSAPP_MODE and WHATSAPP_ALLOWED_USERS
               # are set by `hermes whatsapp` into /opt/data/.env.
@@ -118,6 +133,9 @@ spec:
               # `claude auth login` (stored in /opt/data/.claude).
               CLAUDE_SUBSCRIPTION_DIRECTSDK_COMMAND: /opt/data/.local/share/claude-code/current/bin/claude
               PATH: /opt/hermes/bin:/opt/hermes/.venv/bin:/opt/data/.local/share/claude-code/current/bin:/opt/data/.local/bin:/opt/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+            envFrom:
+              - secretRef:
+                  name: hermes-ha-mcp-secret
             probes:
               liveness:
                 enabled: true
@@ -152,13 +170,15 @@ spec:
               - path: /opt/data
             claude-code:
               - path: /opt/data
-            hermes-plugins:
+            hermes-setup:
               - path: /opt/data
       tools:
         type: emptyDir
         advancedMounts:
           hermes:
             tools:
+              - path: /tools
+            hermes-setup:
               - path: /tools
             app:
               - path: /opt/tools
