@@ -36,6 +36,64 @@ spec:
               allowPrivilegeEscalation: false
               capabilities:
                 drop: ["ALL"]
+          # Official Claude Code CLI, pinned and installed onto the data PVC
+          # (skipped when that version is already there). Hermes' Claude
+          # subscription plugin drives this unmodified binary.
+          claude-code:
+            image:
+              repository: docker.io/library/node
+              tag: 24-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8
+            env:
+              # renovate: datasource=npm depName=@anthropic-ai/claude-code
+              CLAUDE_CODE_VERSION: 2.1.346
+              HOME: /tmp
+              npm_config_cache: /tmp/.npm
+            command: ["/bin/sh", "-c"]
+            args:
+              - |
+                set -eu
+                dir=/opt/data/.local/share/claude-code
+                if [ ! -x "$dir/$CLAUDE_CODE_VERSION/bin/claude" ]; then
+                  rm -rf "$dir/$CLAUDE_CODE_VERSION"
+                  npm install --global --no-fund --no-audit --prefix "$dir/$CLAUDE_CODE_VERSION" \
+                    "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+                fi
+                ln -sfn "$CLAUDE_CODE_VERSION" "$dir/current"
+                find "$dir" -mindepth 1 -maxdepth 1 -type d ! -name "$CLAUDE_CODE_VERSION" -exec rm -rf {} +
+                "$dir/current/bin/claude" --version
+            securityContext:
+              runAsUser: 1000
+              runAsGroup: 1000
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: ["ALL"]
+          # Claude subscription provider plugin, from Hermes' reviewed plugin
+          # catalog (which pins the commit). Installed once onto the data PVC;
+          # the default model is set at the same time. Upgrade with
+          # `hermes plugins update`.
+          hermes-plugins:
+            image:
+              repository: docker.io/nousresearch/hermes-agent
+              tag: v1.0.0@sha256:0e964bd756f03328d591d12e5457259fdc494f014defc800dfe36798f9d392a8
+            env:
+              HERMES_HOME: /opt/data
+              HOME: /opt/data
+            command: ["/bin/sh", "-c"]
+            args:
+              - |
+                set -eu
+                hermes=/opt/hermes/.venv/bin/hermes
+                if [ ! -d /opt/data/plugins/claude-subscription-directsdk-experimental ]; then
+                  "$hermes" plugins install claude-subscription-directsdk --yes-deps --enable
+                  "$hermes" config set model.provider claude-subscription-directsdk-experimental
+                  "$hermes" config set model.default sonnet
+                fi
+            securityContext:
+              runAsUser: 1000
+              runAsGroup: 1000
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: ["ALL"]
         containers:
           # Hermes Agent (NousResearch) messaging gateway.
           # The image's s6 init must start as root: it remaps its `hermes`
@@ -55,11 +113,11 @@ spec:
               # ingress). Pairing, WHATSAPP_MODE and WHATSAPP_ALLOWED_USERS
               # are set by `hermes whatsapp` into /opt/data/.env.
               WHATSAPP_ENABLED: "true"
-              # Claude subscription via the official claude-subscription-
-              # directsdk plugin, which drives an unmodified `claude` CLI
-              # installed and logged in under /opt/data.
-              CLAUDE_SUBSCRIPTION_DIRECTSDK_COMMAND: /opt/data/.local/bin/claude
-              PATH: /opt/hermes/bin:/opt/hermes/.venv/bin:/opt/data/.local/bin:/opt/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+              # Claude subscription via the claude-subscription-directsdk
+              # plugin and the claude-code init container. Log in once with
+              # `claude auth login` (stored in /opt/data/.claude).
+              CLAUDE_SUBSCRIPTION_DIRECTSDK_COMMAND: /opt/data/.local/share/claude-code/current/bin/claude
+              PATH: /opt/hermes/bin:/opt/hermes/.venv/bin:/opt/data/.local/share/claude-code/current/bin:/opt/data/.local/bin:/opt/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
             probes:
               liveness:
                 enabled: true
@@ -91,6 +149,10 @@ spec:
         advancedMounts:
           hermes:
             app:
+              - path: /opt/data
+            claude-code:
+              - path: /opt/data
+            hermes-plugins:
               - path: /opt/data
       tools:
         type: emptyDir
