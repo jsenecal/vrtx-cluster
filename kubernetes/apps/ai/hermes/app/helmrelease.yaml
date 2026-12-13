@@ -1,0 +1,112 @@
+---
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: &app hermes
+spec:
+  interval: 1h
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+  install:
+    remediation:
+      retries: -1
+  upgrade:
+    cleanupOnFail: true
+    remediation:
+      retries: 3
+  values:
+    controllers:
+      hermes:
+        strategy: Recreate
+        serviceAccount:
+          name: hermes
+        initContainers:
+          # flux-cli ships both flux and kubectl; copy them onto Hermes' PATH.
+          tools:
+            image:
+              repository: ghcr.io/fluxcd/flux-cli
+              tag: v2.10.1@sha256:0253c5c82a8d98858f33dfe722afdfde83aa17dce05571f5846c26ea40d71b50
+            command: ["/bin/sh", "-c"]
+            args: ["cp /usr/local/bin/flux /usr/local/bin/kubectl /tools/"]
+            securityContext:
+              runAsUser: 1000
+              runAsGroup: 1000
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: ["ALL"]
+        containers:
+          # Hermes Agent (NousResearch) messaging gateway.
+          # The image's s6 init must start as root: it remaps its `hermes`
+          # user to 1000:1000 (matching the VolSync mover), fixes ownership of
+          # /opt/data, then drops privileges for the gateway.
+          app:
+            image:
+              repository: docker.io/nousresearch/hermes-agent
+              tag: v1.0.0@sha256:0e964bd756f03328d591d12e5457259fdc494f014defc800dfe36798f9d392a8
+            args: ["gateway", "run"]
+            env:
+              TZ: America/Montreal
+              HERMES_UID: "1000"
+              HERMES_GID: "1000"
+              TERMINAL_ENV: local
+              # WhatsApp via the linked-device bridge (outbound only, no
+              # ingress). Pairing, WHATSAPP_MODE and WHATSAPP_ALLOWED_USERS
+              # are set by `hermes whatsapp` into /opt/data/.env.
+              WHATSAPP_ENABLED: "true"
+              # Claude subscription via the official claude-subscription-
+              # directsdk plugin, which drives an unmodified `claude` CLI
+              # installed and logged in under /opt/data.
+              CLAUDE_SUBSCRIPTION_DIRECTSDK_COMMAND: /opt/data/.local/bin/claude
+              PATH: /opt/hermes/bin:/opt/hermes/.venv/bin:/opt/data/.local/bin:/opt/tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command: ["/usr/bin/pgrep", "-f", "hermes.* gateway run"]
+                  initialDelaySeconds: 120
+                  periodSeconds: 60
+                  timeoutSeconds: 5
+                  failureThreshold: 5
+              readiness:
+                enabled: false
+              startup:
+                enabled: false
+            resources:
+              requests:
+                cpu: 50m
+                memory: 512Mi
+              limits:
+                memory: 4Gi
+    defaultPodOptions:
+      securityContext:
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+    persistence:
+      data:
+        existingClaim: *app
+        advancedMounts:
+          hermes:
+            app:
+              - path: /opt/data
+      tools:
+        type: emptyDir
+        advancedMounts:
+          hermes:
+            tools:
+              - path: /tools
+            app:
+              - path: /opt/tools
+                readOnly: true
+      # Headless Chromium (browser tool) crashes with the default 64Mi /dev/shm.
+      dshm:
+        type: emptyDir
+        medium: Memory
+        sizeLimit: 1Gi
+        advancedMounts:
+          hermes:
+            app:
+              - path: /dev/shm
