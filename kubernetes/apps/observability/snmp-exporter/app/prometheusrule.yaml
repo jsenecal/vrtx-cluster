@@ -51,14 +51,30 @@ spec:
           for: 1m
           labels:
             severity: critical
+        # The runtime estimate is a projection at the current load and is very
+        # non-linear (~2500s at 40% load, ~360s at 61%), so transient load
+        # spikes on mains are not actionable. Page only while on battery.
         - alert: UPSLowRuntime
           annotations:
-            summary: UPS {{$labels.instance}} has {{ $value | humanizeDuration }} of runtime remaining
+            summary: UPS {{$labels.instance}} is on battery with {{ $value | humanizeDuration }} of runtime remaining
           expr: |
             upsAdvBatteryRunTimeRemaining_seconds < 600
+              and on(instance) upsBasicOutputStatus{upsBasicOutputStatus="onBattery"} == 1
           for: 1m
           labels:
             severity: critical
+        # On mains, a low estimate at normal load points to degraded batteries.
+        - alert: UPSLowRuntimeAtNormalLoad
+          annotations:
+            summary: UPS {{$labels.instance}} projects only {{ $value | humanizeDuration }} of runtime at normal load
+            description: Runtime estimate is low while load is below 50%; the batteries may be degraded.
+          expr: |
+            upsAdvBatteryRunTimeRemaining_seconds < 900
+              and on(instance) upsAdvOutputLoad < 50
+              and on(instance) upsBasicOutputStatus{upsBasicOutputStatus="onBattery"} == 0
+          for: 1h
+          labels:
+            severity: warning
         - alert: UPSBatteryLow
           annotations:
             summary: UPS {{$labels.instance}} reports a low battery
