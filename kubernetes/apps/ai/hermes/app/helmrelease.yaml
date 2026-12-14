@@ -75,6 +75,8 @@ spec:
           #   every start so the pinned version applies. The token comes from
           #   the environment via $${HOMEASSISTANT_TOKEN} (escaped for Flux substitution).
           # - Stable `uv`/`uvx` links for the image's versioned bundled uv.
+          # - The signal-cli data folder, created as 1000:1000 before the
+          #   signal-cli container mounts it as a subPath.
           hermes-setup:
             image:
               repository: docker.io/nousresearch/hermes-agent
@@ -92,6 +94,7 @@ spec:
                 uv_dir=$(ls -d /opt/hermes/tools/uv-*-linux-x64 | tail -n 1)
                 ln -sfn "$uv_dir/uv" /tools/uv
                 ln -sfn "$uv_dir/uvx" /tools/uvx
+                mkdir -p /opt/data/signal-cli
                 if [ ! -d /opt/data/plugins/claude-subscription-directsdk-experimental ]; then
                   "$hermes" plugins install claude-subscription-directsdk --yes-deps --enable
                   "$hermes" config set model.provider claude-subscription-directsdk-experimental
@@ -124,6 +127,10 @@ spec:
               HERMES_GID: "1000"
               TERMINAL_ENV: local
               HOMEASSISTANT_URL: http://home-assistant.home-automation.svc.cluster.local:8123
+              # Signal via the signal-cli container (loopback only). The adapter
+              # starts once SIGNAL_ACCOUNT and SIGNAL_ALLOWED_USERS are set in
+              # /opt/data/.env after registering the bot number.
+              SIGNAL_HTTP_URL: http://127.0.0.1:8080
               # WhatsApp via the linked-device bridge (outbound only, no
               # ingress). Pairing, WHATSAPP_MODE and WHATSAPP_ALLOWED_USERS
               # are set by `hermes whatsapp` into /opt/data/.env.
@@ -157,6 +164,48 @@ spec:
                 memory: 512Mi
               limits:
                 memory: 4Gi
+          # signal-cli daemon for Hermes' Signal adapter: JSON-RPC + SSE on
+          # loopback only (Host header pinned to localhost, so nothing outside
+          # the pod can reach it). Account keys live on the data PVC.
+          signal-cli:
+            image:
+              repository: ghcr.io/asamk/signal-cli
+              tag: 0.14.11-native@sha256:39ce1b736bf745eb88251b95a086e0d548ad89cfec84792d02e7753becd7d065
+            args:
+              - daemon
+              - --http=127.0.0.1:8080
+              - --receive-mode=on-start
+              - --send-read-receipts
+              - --ignore-stories
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    host: 127.0.0.1
+                    path: /api/v1/check
+                    port: 8080
+                  initialDelaySeconds: 30
+                  periodSeconds: 30
+                  timeoutSeconds: 5
+                  failureThreshold: 5
+              readiness:
+                enabled: false
+              startup:
+                enabled: false
+            securityContext:
+              runAsUser: 1000
+              runAsGroup: 1000
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop: ["ALL"]
+            resources:
+              requests:
+                cpu: 10m
+                memory: 128Mi
+              limits:
+                memory: 1Gi
     defaultPodOptions:
       securityContext:
         fsGroup: 1000
@@ -172,6 +221,9 @@ spec:
               - path: /opt/data
             hermes-setup:
               - path: /opt/data
+            signal-cli:
+              - path: /var/lib/signal-cli
+                subPath: signal-cli
       tools:
         type: emptyDir
         advancedMounts:
