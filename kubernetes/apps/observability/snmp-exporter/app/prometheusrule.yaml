@@ -8,38 +8,72 @@ spec:
   groups:
     - name: snmp-exporter.rules
       rules:
+        # iDRAC ObjectStatusEnum: 3 ok, 4 nonCritical, 5 critical, 6 nonRecoverable
         - alert: DellServerCriticalStatus
           annotations:
-            summary: Dell server/chassis {{$labels.instance}} is reporting a critical status
+            summary: Dell server {{ $labels.host }} is reporting a critical system status
           expr: |
-            dellStatusState{dellStatusType="systemComponentStatus"} > 3
+            globalSystemStatus >= 5
           for: 5m
           labels:
             severity: critical
         - alert: DellServerWarningStatus
           annotations:
-            summary: Dell server/chassis {{$labels.instance}} is reporting a warning status
+            summary: Dell server {{ $labels.host }} is reporting a non-critical system status
           expr: |
-            dellStatusState{dellStatusType="systemComponentStatus"} > 2
-          for: 5m
+            globalSystemStatus == 4
+          for: 15m
+          labels:
+            severity: warning
+        - alert: DellStorageStatus
+          annotations:
+            summary: Dell server {{ $labels.host }} storage status is degraded
+          expr: |
+            globalStorageStatus >= 4
+          for: 15m
           labels:
             severity: warning
         - alert: DellTemperatureWarning
           annotations:
-            summary: Dell server/chassis {{$labels.instance}} is reporting a temperature warning
+            summary: "{{ $labels.host }} {{ $labels.temperatureProbeLocation }} is at {{ $value }}°C"
           expr: |
-            dellTemperatureReading{dellTemperatureProbeType="1"} > dellTemperatureWarningThreshold
+            temperatureProbeReading / 10 >= temperatureProbeUpperNonCriticalThreshold / 10
           for: 5m
           labels:
             severity: warning
         - alert: DellPowerSupplyFailure
           annotations:
-            summary: Dell server/chassis {{$labels.instance}} has a power supply failure
+            summary: Dell server {{ $labels.host }} {{ $labels.powerSupplyLocation }} has failed
           expr: |
-            dellPowerSupplyStatus > 2
+            powerSupplyStatus >= 5
           for: 5m
           labels:
             severity: critical
+        - alert: DellPhysicalDiskFailure
+          annotations:
+            summary: "{{ $labels.host }}: {{ $labels.physicalDiskName }} is failed or predicting failure"
+          expr: |
+            physicalDiskState == 7 or physicalDiskSmartAlertIndication == 1
+          for: 5m
+          labels:
+            severity: critical
+        - alert: DellVirtualDiskDegraded
+          annotations:
+            summary: "{{ $labels.host }}: {{ $labels.virtualDiskName }} is failed or degraded"
+          expr: |
+            virtualDiskState >= 3
+          for: 5m
+          labels:
+            severity: critical
+        - alert: DellIdracUnreachable
+          annotations:
+            summary: SNMP polling of the iDRAC at {{ $labels.instance }} is failing
+          expr: |
+            up{job="snmp-exporter", instance=~"192.168.255.(201|202|203|204|223)"} == 0
+              or snmp_scrape_pdus_returned{module="dell_idrac"} == 0
+          for: 15m
+          labels:
+            severity: warning
     - name: apc-ups.rules
       rules:
         - alert: UPSOnBattery

@@ -9,6 +9,9 @@ configMapGenerator:
   - name: apc-ups-dashboard
     files:
       - apc-ups.json=./dashboards/apc-ups.json
+  - name: dell-idrac-dashboard
+    files:
+      - dell-idrac.json=./dashboards/dell-idrac.json
 generatorOptions:
   disableNameSuffixHash: true
   labels:
