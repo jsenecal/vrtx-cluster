@@ -24,7 +24,7 @@ spec:
           app:
             image:
               repository: everythingsmarthome/everything-presence-mmwave-configurator
-              tag: 2.2.9
+              tag: 2.2.10
             env:
               - name: NODE_OPTIONS
                 value: "--max-old-space-size=384"
