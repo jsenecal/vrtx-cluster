@@ -85,7 +85,7 @@ spec:
               HERMES_HOME: /opt/data
               HOME: /opt/data
               # renovate: datasource=pypi depName=ha-mcp
-              HA_MCP_VERSION: 9.5.0
+              HA_MCP_VERSION: 10.1.0
             command: ["/bin/sh", "-c"]
             args:
               - |
