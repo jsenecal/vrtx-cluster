@@ -35,7 +35,7 @@ spec:
           app:
             image:
               repository: ghcr.io/raydak-labs/configarr
-              tag: 1.41.1@sha256:7dcce2a8517f4f9424ce7e198cfd9e3e3779ce499127b8f56668b00f885b9120
+              tag: 1.45.1@sha256:92d7a73661c44c3a44f07927fec4ede1662a20045eb0195ed7eec4342395690f
             env:
               CONFIGARR_ENFORCE_CONFIG_VALIDATION: "true"
               STOP_ON_ERROR: "true"
